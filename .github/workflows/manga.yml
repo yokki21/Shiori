@@ -14,4 +14,4 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/diag_panini.py
+      - run: python3 tools/diag_panini.py all-in-harley-quinn-7-sallh007-es01.html
