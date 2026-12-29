@@ -11,7 +11,7 @@ Qué hace, respetando robots.txt (solo el mapa del sitio y las fichas de product
 3. Vuelve a abrir las fichas de lo que sale pronto o acaba de salir, para actualizar fecha, precio,
    disponibilidad y códigos (Panini los rellena según se acerca la salida).
 """
-import html, json, os, re, sys, time, urllib.request
+import html, json, os, random, re, sys, time, urllib.request
 from datetime import date, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -139,7 +139,12 @@ def main():
     todo = known_new + unknown_new + soon
     print(f'nuevas: {len(known_new)} de colecciones conocidas, {len(unknown_new)} por comprobar; a refrescar: {len(soon)}', file=sys.stderr)
 
-    added = updated = skipped = blocked = 0
+    # La tienda tiene una sala de espera (Queue-it): a la tarea solo le llegan las fichas que Panini tiene en caché, y
+    # el resto se dejan para otro día. Se baraja el orden para no probar siempre las mismas primero.
+    rnd = random.Random(today.isoformat())
+    rnd.shuffle(todo)
+    todo.sort(key=lambda s: s in rows)   # las nuevas, antes que las que solo hay que refrescar
+    added = updated = queued = 0
     for s in todo[:limit]:
         slug = entries.get(s) or (rows[s][col['slug']] if s in rows else None)
         if not slug:
@@ -150,15 +155,8 @@ def main():
             continue
         p = parse_page(h)
         if not p['title'] or 'pnn_release_date' not in h:
-            # Página sin la ficha: casi siempre el control anti-robots de la tienda. No se descarta nada;
-            # tras varias seguidas se para y la próxima pasada sigue por aquí.
-            blocked += 1
-            if blocked >= 5:
-                print('La tienda ha dejado de servir fichas; se sigue en la próxima pasada.', file=sys.stderr)
-                break
-            time.sleep(30)
+            queued += 1   # en cola (o ficha vacía): no se insiste ni se descarta
             continue
-        blocked = 0
         if s in rows:   # refresco
             r = rows[s]
             for k, v in (('ptitle', p['title']), ('pdate', p['date']), ('pages', p['pages']), ('authors', p['authors']),
@@ -185,9 +183,11 @@ def main():
     raw['rows'].sort(key=lambda r: r[col['sku']])
     json.dump(raw, open(RAW, 'w'), ensure_ascii=False)
     json.dump({'skus': sorted(skip)}, open(SKIP, 'w'), indent=0)
-    print(f'añadidas {added}, actualizadas {updated}, descartadas {skipped}', file=sys.stderr)
+    print(f'añadidas {added}, actualizadas {updated}, en cola {queued}', file=sys.stderr)
+    if queued and not (added or updated):
+        print('::warning::Panini: todas las fichas están en la sala de espera; hoy no ha entrado nada')
     # Para la tarea de GitHub: resumen en una línea
-    print(json.dumps({'added': added, 'updated': updated, 'skipped': skipped}))
+    print(json.dumps({'added': added, 'updated': updated, 'queued': queued}))
 
 
 if __name__ == '__main__':

@@ -1,17 +1,16 @@
 name: Catálogo manga
 on:
   workflow_dispatch:
-    inputs:
-      pub:
-        default: todas
-      probe:
-        default: ''
 permissions:
-  contents: read
+  contents: write
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/diag_panini.py all-in-harley-quinn-7-sallh007-es01.html
+      - run: python3 tools/update_tl.py --find "panini,panini-comics,panini-espana,panini-espana-s-a,panini-manga,panini-marvel,marvel,dc-comics,panini-espana-sa,panini-editorial,spaceman-project,spaceman-books,satori,fandogamia-editorial,arechi-manga" && cat tools/tl_probe.json
+      - run: python3 tools/update_panini.py --max 400
+      - run: |
+          git config user.name yokki21; git config user.email jmartinezserrano31@gmail.com
+          git add -A; git commit -m "Diagnóstico: resultado"; git push
