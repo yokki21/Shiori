@@ -84,7 +84,8 @@ def queued(series, queue, sku_of):
         if len(prev) < 2 or (date.today() - date.fromisoformat(prev[-1][1]['date'])).days > 200:
             continue   # serie parada: podría ser un volumen nuevo
         d = lambda i: date.fromisoformat(i['date'])
-        gaps = sorted((d(b) - d(a)).days / (x2 - x1) for (x1, a), (x2, b) in zip(prev[-5:], prev[-4:]))
+        tail = prev[-5:]
+        gaps = sorted((d(b) - d(a)).days / (x2 - x1) for (x1, a), (x2, b) in zip(tail, tail[1:]))
         step = min(70, max(14, gaps[len(gaps) // 2]))
         est = d(prev[-1][1]) + timedelta(days=round(step * (n - prev[-1][0])))
         if nxt and est >= d(nxt[0][1]):
