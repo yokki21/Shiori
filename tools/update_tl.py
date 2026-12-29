@@ -47,14 +47,16 @@ PUBS = {
     'edt': ('Editores de Tebeos (Glénat)', 'editores-de-tebeos_73782'),
     'apaapa': ('Apa Apa Cómics', 'apa-apa-comics_65260'),
 }
+# Panini tiene su propio catálogo (update_panini.py); este listado solo completa lo que su tienda no nos sirve
+EXTRA = {'panini': ('Panini', 'panini-espana-s-a_179349')}
 MANGA = {'milkyway', 'distrito', 'kitsune', 'tomodomo', 'moztros', 'ooso'}
 # Primera página (la que trae fechas) cuando su dirección no coincide con el nombre del enlace
-FIRST = {'tomodomo': 'tomodomo', 'moztros': 'moztros', 'dolmen': 'dolmen', 'cupula': 'ediciones-la-cupula', 'nuevonueve': 'nuevo-nueve-editores',
+FIRST = {'spaceman': 'spaceman-project', 'panini': 'panini-espana', 'tomodomo': 'tomodomo', 'moztros': 'moztros', 'dolmen': 'dolmen', 'cupula': 'ediciones-la-cupula', 'nuevonueve': 'nuevo-nueve-editores',
          'fulgencio': 'fulgencio-pimentel', 'yermo': 'yermo-ediciones', 'eljueves': 'ediciones-el-jueves', 'sinsentido': 'ediciones-sinsentido', 'edt': 'glenat'}
 
 
 def crawl(pub, pages):
-    name, ref = PUBS[pub]
+    name, ref = {**PUBS, **EXTRA}[pub]
     path = os.path.join(HERE, f'tl_{pub}.json')
     raw = json.load(open(path)) if os.path.exists(path) else {}
     added = 0
@@ -104,7 +106,7 @@ def main():
         return probe(sys.argv[sys.argv.index('--probe') + 1], 'tl_probe.html')
     pub = sys.argv[sys.argv.index('--pub') + 1] if '--pub' in sys.argv else 'todas'
     pages = int(sys.argv[sys.argv.index('--pages') + 1]) if '--pages' in sys.argv else 400
-    out = {p: crawl(p, pages) for p in (PUBS if pub == 'todas' else [pub])}
+    out = {p: crawl(p, pages) for p in ([*PUBS, *EXTRA] if pub == 'todas' else pub.split(','))}
     print(json.dumps(out))
 
 

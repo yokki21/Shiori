@@ -6,11 +6,10 @@ permissions:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/update_tl.py --find "panini,panini-comics,panini-espana,panini-espana-s-a,panini-manga,panini-marvel,marvel,dc-comics,panini-espana-sa,panini-editorial,spaceman-project,spaceman-books,satori,fandogamia-editorial,arechi-manga" && cat tools/tl_probe.json
-      - run: python3 tools/update_panini.py --max 400
+      - run: python3 tools/update_tl.py --pub panini,spaceman
       - run: |
           git config user.name yokki21; git config user.email jmartinezserrano31@gmail.com
           git add -A; git commit -m "Diagnóstico: resultado"; git push
