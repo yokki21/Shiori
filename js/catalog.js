@@ -143,6 +143,7 @@ export function catalogIssue(series, n) {
     series: series.name, number: +n,
     publisher: series.publisher || '', type: series.type || null,
     cover: coverUrl(it.cover), price: it.price ?? null, publishedDate: it.date || '',
+    ...(it.approx && { approx: true }),   // ficha aún sin leer: fecha y precio aproximados
     ...((it.issn || series.issn) && { issn: it.issn || series.issn }),
     ...((it.issn || series.issn) === series.issn && series.ean && { barcode: series.ean }),
     ...(it.isbn && { isbn: it.isbn }), ...(it.pages && { pages: it.pages }), ...((it.authors || series.authors) && { authors: it.authors || series.authors }),

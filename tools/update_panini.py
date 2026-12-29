@@ -180,6 +180,8 @@ def main():
         added += 1
         print(f'  + {s}: {p["title"]} ({p["date"]})', file=sys.stderr)
 
+    # Lo que se ha quedado en cola se apunta: build_panini.py lo deja puesto en su serie con fecha aproximada
+    raw['queue'] = {s: entries[s] for s in known_new if s not in rows}
     raw['rows'].sort(key=lambda r: r[col['sku']])
     json.dump(raw, open(RAW, 'w'), ensure_ascii=False)
     json.dump({'skus': sorted(skip)}, open(SKIP, 'w'), indent=0)

@@ -50,7 +50,7 @@ export function renderUpcoming() {
   }
   shown = [...yours, ...rest];
   if (!all.length) {
-    list.innerHTML = `<div class="empty"><div class="seal-big" lang="ja" aria-hidden="true">新</div><h2>Sin novedades anunciadas</h2><p>Cuando las editoriales anuncien nuevas salidas aparecerán aquí. El catálogo se actualiza cada lunes.</p></div>`;
+    list.innerHTML = `<div class="empty"><div class="seal-big" lang="ja" aria-hidden="true">新</div><h2>Sin novedades anunciadas</h2><p>Cuando las editoriales anuncien nuevas salidas aparecerán aquí. El catálogo se actualiza cada semana.</p></div>`;
     return;
   }
   // La fecha solo en el primer cómic de cada día, como en un calendario de salidas
@@ -65,7 +65,7 @@ export function renderUpcoming() {
     return `<div class="rel${u.inSeries || u.rel ? ' mine' : ''}" data-i="${i}" role="button" tabindex="0" aria-label="${esc(u.item.title)}: ver ficha">
       <span class="rel-date${sameDay ? ' same' : ''}" aria-label="${esc(`${wd} ${day} ${month}`)}">${sameDay ? '' : `<b>${day}</b><span>${esc(month)}</span><span>${esc(wd)}</span>`}</span>
       ${coverHTML(u.item)}
-      <span class="row-main"><b>${esc(u.item.title)}</b><span>${esc([u.item.price != null ? euro(u.item.price) : '', u.item.publisher === 'Panini' ? u.line : u.item.publisher].filter(Boolean).join(', '))}</span></span>
+      <span class="row-main"><b>${esc(u.item.title)}</b><span>${esc([u.item.price != null ? euro(u.item.price) : '', u.item.publisher === 'Panini' ? u.line : u.item.publisher, u.item.approx ? 'fecha aproximada' : ''].filter(Boolean).join(', '))}</span></span>
       ${why}
     </div>`;
   };

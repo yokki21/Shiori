@@ -338,6 +338,7 @@ def issue_out(sname, n, p, isbn):
 
 
 out_series = []
+sku_of = {}   # id(serie de salida) -> [(prefijo, nº de referencia, nº)]
 isbn_used = set()   # Panini repite a veces un ISBN en dos fichas: se queda en la primera
 for s in series.values():
     if not s['issues']:
@@ -355,6 +356,7 @@ for s in series.values():
         o['issn'], o['ean'] = s['issn'], s['ean']
     if s.get('unnumbered'):
         o['unnumbered'] = True   # colección sin número impreso: se muestra el título de cada tomo
+    sku_of[id(o)] = [(it['_p']['prefix'], it['_p']['skunum'], n) for n, it in s['issues'].items() if it['_p']['skunum'] is not None and not it['_p']['variant']]
     o['issues'] = {}
     for n, it in sorted(s['issues'].items()):
         isbn = it['isbn'] if it['isbn'] not in isbn_used else None
@@ -390,6 +392,14 @@ for s in out_series:
         if 'a' in io and io['a'] is None:
             del io['a']
             io['noa'] = True
+
+# Grapas que Panini titula sin número («Absolute Batman» a secas) o con título propio: si su suplemento cae justo en
+# un hueco de la serie, o es el siguiente número, son ese número
+import build_panini_gaps
+filled = build_panini_gaps.untitled(out_series, issn_extras, issn_from_ean, addon_num, issue_out, nice, key, taken)
+# Y las que siguen en la sala de espera de panini.es: se ponen con lo que se deduce de la serie
+pending = build_panini_gaps.queued(out_series, raw.get('queue') or {}, sku_of)
+print(f'{filled} grapas sin número colocadas en su serie, {pending} pendientes de su ficha', file=sys.stderr)
 
 # Series con el mismo nombre visible: la más reciente se queda el nombre y las demás llevan su año
 groups = defaultdict(list)

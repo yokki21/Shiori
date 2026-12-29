@@ -49,7 +49,7 @@ function renderPreview(c) {
   const facts = [
     ['Editorial', esc(c.publisher)],
     ['Precio', c.price != null ? esc(euro(c.price)) : ''],
-    [future ? 'Sale el' : 'Publicado', esc(fmtDate(c.publishedDate))],
+    [(future ? 'Sale el' : 'Publicado') + (c.approx ? ' (aprox.)' : ''), esc(fmtDate(c.publishedDate))],
     ['Autores', esc(c.authors)],
     ['Páginas', esc(c.pages)],
     [c.issn ? 'ISSN' : 'ISBN', esc(c.issn || c.isbn)],
@@ -222,7 +222,7 @@ export function newDraft(data = {}) {
     publisher: data.publisher || '', authors: data.authors || '', pages: data.pages || null,
     cover: data.cover || null, coverData: null, type: data.type || state.settings.lastType,
     status: 'coleccion', reading: 'pendiente', price: data.price ?? null,
-    purchaseDate: today(), publishedDate: data.publishedDate || '',
+    purchaseDate: today(), publishedDate: data.approx ? '' : data.publishedDate || '',
     notes: '', createdAt: now, updatedAt: now, seriesTotal: data.seriesTotal || null,
   };
   if (data.issn) Object.assign(d, { issn: data.issn, barcode: data.barcode || null, addon: data.addon || null });

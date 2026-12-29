@@ -1,14 +1,18 @@
-# Cada lunes (y los jueves solo Panini) busca novedades de cómics y manga en panini.es, planetadelibros.com, normaeditorial.com, editorialivrea.com y todostuslibros.com (ECC), regenera el catálogo y lo publica.
+# Cada lunes (y miércoles y viernes, solo Panini) busca novedades de cómics y manga en panini.es, planetadelibros.com, normaeditorial.com, editorialivrea.com y todostuslibros.com (ECC), regenera el catálogo y lo publica.
 name: Catálogo semanal
 on:
   schedule:
     - cron: '17 5 * * 1'   # lunes a las 05:17 UTC (07:17 en Madrid en verano): todas las editoriales
-    - cron: '41 5 * * 4'   # jueves: solo Panini, que con su sala de espera no sirve todas las fichas de una vez
+    - cron: '41 5 * * 3,5'   # miércoles y viernes: solo Panini, que con su sala de espera no sirve todas las fichas de una vez
   workflow_dispatch:
     inputs:
       max:
         description: Fichas como máximo en esta pasada
         default: '400'
+      solo_panini:
+        description: Mirar solo Panini (más rápido)
+        type: boolean
+        default: false
 permissions:
   contents: write
   pages: write
@@ -31,23 +35,23 @@ jobs:
         continue-on-error: true
         run: python3 tools/update_panini.py --max "${{ github.event.inputs.max || '400' }}"
       - name: Buscar novedades en Planeta Cómic
-        if: github.event.schedule != '41 5 * * 4'
+        if: github.event.schedule != '41 5 * * 3,5' && !inputs.solo_panini
         continue-on-error: true
         run: python3 tools/update_planeta.py --max 300
       - name: Buscar novedades en Norma Editorial
-        if: github.event.schedule != '41 5 * * 4'
+        if: github.event.schedule != '41 5 * * 3,5' && !inputs.solo_panini
         continue-on-error: true
         run: python3 tools/update_norma.py --max 400
       - name: Buscar novedades en Ivrea
-        if: github.event.schedule != '41 5 * * 4'
+        if: github.event.schedule != '41 5 * * 3,5' && !inputs.solo_panini
         continue-on-error: true
         run: python3 tools/update_ivrea.py
       - name: Buscar novedades de ECC
-        if: github.event.schedule != '41 5 * * 4'
+        if: github.event.schedule != '41 5 * * 3,5' && !inputs.solo_panini
         continue-on-error: true
         run: python3 tools/update_ecc.py
       - name: Buscar novedades de las editoriales de manga (todostuslibros.com)
-        if: github.event.schedule != '41 5 * * 4'
+        if: github.event.schedule != '41 5 * * 3,5' && !inputs.solo_panini
         continue-on-error: true
         run: python3 tools/update_tl.py --pub todas
       - name: Resumen por editorial

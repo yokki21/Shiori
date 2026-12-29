@@ -151,3 +151,11 @@ test('catálogo: portadas, ISBN, ISSN y búsqueda', async () => {
   const found = cat.searchCatalog('martian manhunter 3');
   assert.ok(found.some((r) => r.title === 'Absolute Martian Manhunter 3'), JSON.stringify(found.map((r) => r.title)));
 });
+
+test('catálogo: las series Absolute no tienen huecos', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { series } = JSON.parse(readFileSync(new URL('../catalog/panini.json', import.meta.url)));
+  const batman = series.find((s) => s.name === 'Absolute Batman');
+  // Panini tituló el 21 «Absolute Batman», sin número: tiene que estar en la serie igualmente
+  assert.equal(batman.issues['21'].cover.includes('sabba021'), true);
+});
