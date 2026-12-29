@@ -126,7 +126,7 @@ for r in rows:
     products.append(p)
 
 # ---------- Grapas (ISSN): serie por ISSN y número por el suplemento ----------
-GRAPA_NUM = re.compile(r'^(.*?)[\s.,:-]*(?:n\s?[.º°]\s?|nº\s?|núm\.?\s?|#)\s*0*(\d{1,4})\b(.*)$', re.I)
+GRAPA_NUM = re.compile(r'^(.*?)[\s.,:-]*(?:(?<![^\W\d_])n\s?[.º°]\s?|(?<![^\W\d_])nº\s?|núm\.?\s?|#)\s*0*(\d{1,4})\b(.*)$', re.I)   # la «n» no puede ser el final de «Johnson. 2»
 OF_NUM = re.compile(r'^(.*\S)\s+0*(\d{1,3})\s*(?:/|de)\s*\d{1,3}$')                      # "Patrulla-X Verde 1 de 2"
 TRAIL_NUM = re.compile(r'^(.*(?:\D|\bv\d{1,2}))\s0*(\d{1,4})$')                               # "Thor 5", "Capitán América v8 3"
 
@@ -134,8 +134,11 @@ TRAIL_NUM = re.compile(r'^(.*(?:\D|\bv\d{1,2}))\s0*(\d{1,4})$')                 
 VARIANT = re.compile(r'\s*\([^()]*\)\s*$')   # "(Portada alternativa)", "(2ª edición)", "(RED BAND)": no cuentan para la serie
 
 
+ORIGINAL = re.compile(r'\s*-\s*portada original\b\D*(?=\d+$)', re.I)   # «El Asombroso Spiderman - Portada original Pepe Larraz 14»
+
+
 def grapa_parse(t):
-    t = VARIANT.sub('', t)
+    t = ORIGINAL.sub(' ', VARIANT.sub('', t))
     m = GRAPA_NUM.match(t)
     if m and m.group(1).strip():
         return clean(m.group(1)), int(m.group(2))
@@ -398,7 +401,8 @@ for s in out_series:
 import build_panini_gaps
 filled = build_panini_gaps.untitled(out_series, issn_extras, issn_from_ean, addon_num, issue_out, nice, key, taken)
 # Y las que siguen en la sala de espera de panini.es: se ponen con lo que se deduce de la serie
-pending = build_panini_gaps.queued(out_series, raw.get('queue') or {}, sku_of)
+queue = raw.get('queue') or {}
+pending = build_panini_gaps.queued(out_series, {**build_panini_gaps.holes(out_series, sku_of), **queue}, sku_of)
 print(f'{filled} grapas sin número colocadas en su serie, {pending} pendientes de su ficha', file=sys.stderr)
 
 # Series con el mismo nombre visible: la más reciente se queda el nombre y las demás llevan su año
@@ -415,6 +419,12 @@ for g in groups.values():
         y = min(dates(s) or [''])[:4]
         suf = y if y and years[y] == 1 else (f"{y}, " if y else '') + (s.get('issn') or f"{len(s['issues'])} nº")
         s['name'] = f"{s['name']} ({suf})"
+    # Si aún coinciden (mismo año y mismo ISSN), se distinguen por el número en que empiezan
+    left = Counter(key(s['name']) for s in g)
+    for s in sorted(g, key=lambda s: len(s['issues'])):
+        if left[key(s['name'])] > 1:
+            left[key(s['name'])] -= 1
+            s['name'] = f"{s['name'][:-1]}, desde el {min(map(int, s['issues']))})"
 
 # Números encontrados en otras fuentes
 manual = os.path.join(HERE, 'panini_manual.json')

@@ -24,7 +24,7 @@ def build(key, nice, isbn_used, taken_names, raw_path=RAW, publisher=PUBLISHER, 
     if not os.path.exists(raw_path):
         return [], []
     raw = json.load(open(raw_path))
-    recs = []
+    recs = []   # precios de 200 € o más: son erratas del listado (un Sandman a 795 €)
     for isbn, r in sorted(raw.items()):
         t = re.sub(r'\s+', ' ', r.get('t') or '').strip()
         letters = [c for c in t if c.isalpha()]
@@ -35,7 +35,7 @@ def build(key, nice, isbn_used, taken_names, raw_path=RAW, publisher=PUBLISHER, 
         if not t or not ean_ok(isbn) or re.search(r'\bnovela\b|agenda|calendario', t, re.I):
             continue
         d = r.get('d') or ''
-        p = {'title': t, 'cover': f'cg:{isbn[:7]}/{isbn[:12]}.gif', 'price': r.get('p') or None, 'date': f'{d}-01' if re.fullmatch(r'\d{4}-\d{2}', d) else '',
+        p = {'title': t, 'cover': f'cg:{isbn[:7]}/{isbn[:12]}.gif', 'price': r['p'] if 0 < (r.get('p') or 0) < 200 else None, 'date': f'{d}-01' if re.fullmatch(r'\d{4}-\d{2}', d) else '',
              'pages': None, 'authors': None, 'isbn': isbn}
         p['line'], p['type'] = ('Manga', 'manga') if manga else ('DC', 'americano') if DC_RE.search(t) else ('Otros', 'americano')
         m = (NUM_RE.match(t) or NUM_LOOSE.match(t)) if manga or loose else NUM_RE.match(t)

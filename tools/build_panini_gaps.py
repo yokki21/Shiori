@@ -56,6 +56,22 @@ def untitled(series, extras, issn_from_ean, addon_num, issue_out, nice, key, tak
     return done
 
 
+def holes(series, sku_of):
+    """Números que faltan en medio de una serie en curso y que Panini ya no lista (agotados): si la referencia que les
+    toca también falta (slos4084 es el 2 y slos4086 el 4), el cómic existe. Mismo formato que la cola."""
+    out = {}
+    for s in series:
+        if not s.get('issn') or max((i.get('date') or '' for i in s['issues'].values()), default='') < '2026-01-01':   # fecha fija: así no desaparecen cuando la serie acabe
+            continue
+        refs = sorted(sku_of.get(id(s), []), key=lambda r: r[1])
+        for (p1, k1, n1), (p2, k2, n2) in zip(refs, refs[1:]):
+            if p1 == p2 and 1 < k2 - k1 == n2 - n1 <= 4:
+                for j in range(1, k2 - k1):
+                    if str(n1 + j) not in s['issues']:
+                        out[f'{p1}{k1 + j:0{4 if k1 > 999 else 3}d}'] = ''
+    return out
+
+
 def queued(series, queue, sku_of):
     """Números anunciados cuya ficha aún no se ha podido leer: serie y número salen de la referencia (sabba021 sigue a
     sabba020) y la fecha, del ritmo de la serie. Llevan `approx` para que la app lo diga."""
@@ -81,7 +97,7 @@ def queued(series, queue, sku_of):
         dated = sorted((int(x), i) for x, i in s['issues'].items() if i.get('date') and not i.get('approx'))
         prev = [(x, i) for x, i in dated if x < n]
         nxt = [(x, i) for x, i in dated if x > n]
-        if len(prev) < 2 or (date.today() - date.fromisoformat(prev[-1][1]['date'])).days > 200:
+        if len(prev) < 2 or not nxt and (date.today() - date.fromisoformat(prev[-1][1]['date'])).days > 200:
             continue   # serie parada: podría ser un volumen nuevo
         d = lambda i: date.fromisoformat(i['date'])
         tail = prev[-5:]

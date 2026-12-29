@@ -152,10 +152,15 @@ test('catálogo: portadas, ISBN, ISSN y búsqueda', async () => {
   assert.ok(found.some((r) => r.title === 'Absolute Martian Manhunter 3'), JSON.stringify(found.map((r) => r.title)));
 });
 
-test('catálogo: las series Absolute no tienen huecos', async () => {
+test('catálogo: grapas de Panini con el título raro', async () => {
   const { readFileSync } = await import('node:fs');
   const { series } = JSON.parse(readFileSync(new URL('../catalog/panini.json', import.meta.url)));
   const batman = series.find((s) => s.name === 'Absolute Batman');
   // Panini tituló el 21 «Absolute Batman», sin número: tiene que estar en la serie igualmente
   assert.equal(batman.issues['21'].cover.includes('sabba021'), true);
+  // Otros que se quedaban fuera por el título. Solo casos conocidos: esta prueba corre en la tarea semanal y un
+  // hueco nuevo no debe impedir que se publique lo demás
+  for (const [name, n] of [['El Asombroso Spiderman', 14], ['Superman de Phillip Kennedy Johnson', 2]]) {
+    assert.ok(series.find((s) => s.name === name)?.issues[n], `${name}: falta el ${n}`);
+  }
 });

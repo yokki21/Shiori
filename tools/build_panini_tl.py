@@ -31,7 +31,7 @@ def add(series, extras, used, key, nice):
         title = nice(b['t']) if up and sum(c.isupper() for c in up) / len(up) >= 0.8 else b['t']
         title = re.sub(r'^Dc\b', 'DC', title)
         date = f"{b['d']}-01" if re.fullmatch(r'\d{4}-\d{2}', b.get('d') or '') else ''
-        o = {k: v for k, v in (('cover', f'cg:{isbn[:7]}/{isbn[:12]}.gif'), ('price', b.get('p')), ('date', date), ('isbn', isbn)) if v}
+        o = {k: v for k, v in (('cover', f'cg:{isbn[:7]}/{isbn[:12]}.gif'), ('price', b.get('p') if (b.get('p') or 0) < 200 else None), ('date', date), ('isbn', isbn)) if v}
         m = build_ecc.NUM_LOOSE.match(title)
         n = int(m.group(2)) if m else None
         s = tomos.get(key(m.group(1))) if m else None
