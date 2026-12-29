@@ -63,12 +63,30 @@ function indexPart(part) {
 
 // El catálogo (versión 3) es un índice con un fichero por editorial; cada fichero lleva su huella en la
 // dirección, así que el navegador lo guarda y solo vuelve a pedir los que han cambiado.
+let loadedAt = 0;
+let complete = false;
+let stamp = 0;
+
+const getJson = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// Si el fichero nuevo de una editorial no se puede bajar, vale la copia anterior: mejor que quedarse sin ella
+async function getPart(p) {
+  const j = await getJson(`catalog/${p.f}?v=${p.h}`);
+  if (j) return j;
+  complete = false;
+  try {
+    const hit = await (await caches.open('shiori-catalog')).match(`catalog/${p.f}`, { ignoreSearch: true });
+    return hit ? await hit.json() : null;
+  } catch { return null; }
+}
+
 export function loadCatalog() {
   if (!loading) {
-    const getJson = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     loading = getJson('catalog/catalog.json')
       .then(async (j) => {
-        const parts = j?.version >= 3 ? await Promise.all((j.parts || []).map((p) => getJson(`catalog/${p.f}?v=${p.h}`))) : [j];
+        complete = !!j;
+        if (!j && data) return data;   // sin conexión: se sigue con lo que ya había
+        const parts = j?.version >= 3 ? await Promise.all((j.parts || []).map(getPart)) : [j];
+        for (const m of [byIssn, byKey, byIsbn, byAddon]) m.clear();
         data = { ...(j || {}), series: [], extras: [], isbn: {} };
         index = [];
         for (const part of parts) {
@@ -79,10 +97,28 @@ export function loadCatalog() {
           Object.assign(data.isbn, part.isbn || {});
         }
         index.sort((a, b) => a.s.localeCompare(b.s) || a.n - b.n);
+        loadedAt = Date.now();
+        stamp++;
         return data;
       });
   }
   return loading;
+}
+
+// En el móvil la app puede seguir abierta días en segundo plano: al volver a ella se mira si hay catálogo
+// nuevo (si han pasado unas horas o si la última vez no se pudo bajar entero). Devuelve si ha cambiado.
+export async function refreshCatalog() {
+  if (!loadedAt && !data) return false;
+  if (complete && Date.now() - loadedAt < 6 * 3600 * 1000) return false;
+  const before = stamp;
+  if (complete) {
+    const j = await getJson('catalog/catalog.json');
+    const same = !j || (j.version === data.version && JSON.stringify(j.parts) === JSON.stringify(data.parts));
+    if (same) { if (j) loadedAt = Date.now(); return false; }
+  }
+  loading = null;
+  await loadCatalog();
+  return stamp !== before;
 }
 
 // Serie del catálogo para un ISSN ("3081-6009")
@@ -96,6 +132,7 @@ export function catalogSeriesFor(name, issn) {
 }
 
 export const catalogLoaded = () => !!data;
+export const catalogVersion = () => stamp;   // cambia cada vez que se carga un catálogo
 
 // Ficha de un número concreto de una serie del catálogo
 export function catalogIssue(series, n) {

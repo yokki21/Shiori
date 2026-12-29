@@ -1,0 +1,146 @@
+{
+"ecc": {
+"n": 8513,
+"since": "2026-12-29"
+},
+"ivrea": {
+"n": 684,
+"since": "2026-12-29"
+},
+"norma": {
+"n": 5193,
+"since": "2026-12-29"
+},
+"panini": {
+"n": 10332,
+"since": "2026-12-29"
+},
+"planeta": {
+"n": 5432,
+"since": "2026-12-29"
+},
+"tl_apaapa": {
+"n": 69,
+"since": "2026-12-29"
+},
+"tl_astiberri": {
+"n": 1314,
+"since": "2026-12-29"
+},
+"tl_babylon": {
+"n": 335,
+"since": "2026-12-29"
+},
+"tl_bang": {
+"n": 605,
+"since": "2026-12-29"
+},
+"tl_cupula": {
+"n": 1521,
+"since": "2026-12-29"
+},
+"tl_desfiladero": {
+"n": 56,
+"since": "2026-12-29"
+},
+"tl_diabolo": {
+"n": 671,
+"since": "2026-12-29"
+},
+"tl_dibbuks": {
+"n": 541,
+"since": "2026-12-29"
+},
+"tl_distrito": {
+"n": 474,
+"since": "2026-12-29"
+},
+"tl_dolmen": {
+"n": 1070,
+"since": "2026-12-29"
+},
+"tl_edt": {
+"n": 2844,
+"since": "2026-12-29"
+},
+"tl_eljueves": {
+"n": 291,
+"since": "2026-12-29"
+},
+"tl_fulgencio": {
+"n": 226,
+"since": "2026-12-29"
+},
+"tl_garbuix": {
+"n": 101,
+"since": "2026-12-29"
+},
+"tl_grafito": {
+"n": 63,
+"since": "2026-12-29"
+},
+"tl_kitsune": {
+"n": 203,
+"since": "2026-12-29"
+},
+"tl_komikids": {
+"n": 151,
+"since": "2026-12-29"
+},
+"tl_liana": {
+"n": 107,
+"since": "2026-12-29"
+},
+"tl_milkyway": {
+"n": 1373,
+"since": "2026-12-29"
+},
+"tl_moztros": {
+"n": 398,
+"since": "2026-12-29"
+},
+"tl_nuevonueve": {
+"n": 283,
+"since": "2026-12-29"
+},
+"tl_ooso": {
+"n": 80,
+"since": "2026-12-29"
+},
+"tl_panini": {
+"n": 9683,
+"since": "2026-12-29"
+},
+"tl_ponentmon": {
+"n": 125,
+"since": "2026-12-29"
+},
+"tl_reservoir": {
+"n": 553,
+"since": "2026-12-29"
+},
+"tl_salamandra": {
+"n": 180,
+"since": "2026-12-29"
+},
+"tl_sapristi": {
+"n": 81,
+"since": "2026-12-29"
+},
+"tl_sinsentido": {
+"n": 236,
+"since": "2026-12-29"
+},
+"tl_spaceman": {
+"n": 74,
+"since": "2026-12-29"
+},
+"tl_tomodomo": {
+"n": 204,
+"since": "2026-12-29"
+},
+"tl_yermo": {
+"n": 1141,
+"since": "2026-12-29"
+}
+}

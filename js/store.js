@@ -39,6 +39,17 @@ function unindex(c) {
   if (c.isbn && idx.byIsbn.get(c.isbn) === c) idx.byIsbn.delete(c.isbn);
 }
 
+// Cambios que la nube aún no ha confirmado: { id: updatedAt }. Se guarda en el dispositivo, así que si se
+// cierra la app sin conexión se suben la próxima vez.
+let pending = {};
+const savePending = () => db.setKv('pending', pending);
+function markPending(id, at) { pending[id] = at; return savePending(); }
+async function clearPending(list) {
+  let n = 0;
+  for (const [id, at] of list) if (pending[id] && pending[id] <= at) { delete pending[id]; n++; }
+  if (n) await savePending();
+}
+
 export const byId = (id) => idx.byId.get(id);
 export const byIsbn = (code) => idx.byIsbn.get(code);
 
@@ -78,6 +89,7 @@ export async function loadStore() {
   state.comics = comics.map(migrate);
   for (const s of series) state.seriesMeta.set(s.key, s);
   state.deleted = deleted || {};
+  pending = (await db.getKv('pending')) || {};
   Object.assign(state.profile, (await db.getKv('profile')) || {});
   reindex();
   // Guarda las migraciones que haya hecho falta
@@ -108,6 +120,7 @@ export async function saveComic(c) {
   if (i >= 0) { unindex(state.comics[i]); state.comics[i] = c; } else state.comics.push(c);
   indexOne(c);
   if (state.deleted[c.id]) { delete state.deleted[c.id]; db.setKv('deleted', state.deleted); }
+  await markPending(c.id, c.updatedAt);
   pushComic(c);
   requestPersistence();
   changed();
@@ -122,6 +135,7 @@ export async function removeComic(id) {
   const at = Date.now();
   state.deleted[id] = at;
   db.setKv('deleted', state.deleted);
+  await markPending(id, at);
   pushDelete(id, at);
   changed();
 }
@@ -156,6 +170,9 @@ export async function wipeLocal() {
   await db.setKv('deleted', {});
   await db.setKv('owner', null);
   await db.setKv('lastSync', null);
+  await db.setKv('sync2', null);
+  pending = {};
+  await savePending();
   state.comics = [];
   state.seriesMeta.clear();
   state.deleted = {};
@@ -207,8 +224,10 @@ export async function importBackup(data) {
   for (const c of writes) {
     const i = state.comics.findIndex((x) => x.id === c.id);
     if (i >= 0) state.comics[i] = c; else state.comics.push(c);
+    pending[c.id] = c.updatedAt || 0;
     pushComic(c);
   }
+  await savePending();
   for (const s of data.series || []) {
     if (!s?.key) continue;
     const cur = state.seriesMeta.get(s.key);
@@ -232,8 +251,10 @@ export function startCloud({ onUser, onStatus, onSynced, onProfile }) {
       if (owner && owner !== user.uid) await wipeLocal();
       await db.setKv('owner', user.uid);
     },
-    getLastSync: async (uid) => ((await db.getKv('lastSync')) || {})[uid] || 0,
-    setLastSync: async (uid, t) => { const m = (await db.getKv('lastSync')) || {}; m[uid] = t; await db.setKv('lastSync', m); },
+    getLastSync: async (uid) => ((await db.getKv('sync2')) || {})[uid] || {},
+    setLastSync: async (uid, v) => { const m = (await db.getKv('sync2')) || {}; m[uid] = v; await db.setKv('sync2', m); },
+    getPending: () => pending,
+    clearPending,
     async applyComic(c) {
       const m = migrate(c);
       await db.put('comics', m);

@@ -9,13 +9,20 @@
 //   users/{uid}/series/{key}   datos de serie (total de tomos, terminada)
 //   users/{uid}                perfil: nombre de usuario y foto (reducida, en el propio documento)
 //   usernames/{nombre}         { uid }: reserva el nombre para que sea único
-// Conflictos: gana la versión con `updatedAt` más reciente.
-// Al abrir la app solo se descargan los cambios desde la última vez.
+// Conflictos: gana la versión con `updatedAt` más reciente (la hora del cambio en el dispositivo).
+// Al abrir la app solo se descargan los cambios desde la última vez, según `syncedAt`: la hora del
+// servidor al recibir el cambio. Con `updatedAt` se perdían los cambios hechos sin conexión y subidos
+// días después, porque llegaban con una fecha anterior a la última sincronización de los demás.
+// Lo que falta por subir se apunta en `pending` hasta que el servidor lo confirma, y cada pocos días
+// se compara la colección entera por si acaso.
 
 import { FIREBASE_CONFIG } from './config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
-const MARGIN = 5 * 60 * 1000; // margen por si los relojes de los dispositivos no coinciden
+const MARGIN = 5 * 60 * 1000;
+const DAY = 24 * 3600 * 1000;
+const FULL_EVERY = 3 * DAY; // cada cuánto se compara la colección entera
+const BATCH_DOCS = 100;     // las fotos de portada pesan: lotes pequeños para no pasar del máximo de Firestore
 
 export const syncAvailable = !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey);
 
@@ -120,28 +127,35 @@ const comicsCol = () => fb.collection(fs, 'users', user.uid, 'comics');
 const seriesCol = () => fb.collection(fs, 'users', user.uid, 'series');
 const seriesId = (key) => encodeURIComponent(key).slice(0, 700) || '_';
 
-async function startSync() {
+const millis = (v) => (v?.toMillis ? v.toMillis() : v || 0);
+const stamped = (val) => ({ ...clean(val), syncedAt: fb.serverTimestamp() });
+
+async function startSync(force = false) {
   hooks.onStatus?.('Sincronizando…');
   const uid = user.uid;
-  const since = await hooks.getLastSync(uid);
-  const q = since ? fb.query(comicsCol(), fb.where('updatedAt', '>', since - MARGIN)) : comicsCol();
+  const last = await hooks.getLastSync(uid);          // { at: última hora del servidor vista, full: última comparación entera }
+  const full = force || !last.at || Date.now() - (last.full || 0) > FULL_EVERY;
+  const q = full ? comicsCol() : fb.query(comicsCol(), fb.where('syncedAt', '>', fb.Timestamp.fromMillis(last.at - MARGIN)));
   let first = true;
-  let newest = since;
+  let newest = last.at || 0;
+  let queue = Promise.resolve();
 
-  // Un solo listener: su primera respuesta son los cambios desde la última vez,
-  // y las siguientes, lo que se cambie en otros dispositivos mientras la app está abierta
-  unsubs.push(fb.onSnapshot(q, async (snap) => {
+  async function handle(snap) {
+    // Sin conexión, Firestore responde con una copia vacía: no es la nube, se espera a la de verdad
+    if (first && snap.metadata?.fromCache) {
+      hooks.onStatus?.('Sin conexión con tu cuenta. Los cambios se guardan en el móvil y se subirán después.');
+      return;
+    }
     try {
       const local = hooks.getLocal();
       const localById = new Map(local.comics.map((c) => [c.id, c]));
-      const remoteIds = new Set();
       let down = 0;
-      const changes = first ? snap.docs.map((d) => ({ doc: d })) : snap.docChanges().filter((ch) => ch.type !== 'removed');
-      for (const { doc } of changes) {
-        if (doc.metadata?.hasPendingWrites) continue; // es un cambio nuestro
-        const r = doc.data();
-        remoteIds.add(doc.id);
-        newest = Math.max(newest, r.updatedAt || 0);
+      const docs = first ? snap.docs : snap.docChanges().filter((ch) => ch.type !== 'removed').map((ch) => ch.doc);
+      if (!first && !docs.length) return;
+      for (const doc of docs) {
+        if (doc.metadata?.hasPendingWrites) continue; // es un cambio nuestro que aún no ha llegado
+        const { syncedAt, ...r } = doc.data();
+        newest = Math.max(newest, millis(syncedAt));
         const l = localById.get(doc.id);
         const tomb = local.deleted[doc.id];
         if (tomb && tomb >= (r.updatedAt || 0)) continue;
@@ -149,38 +163,62 @@ async function startSync() {
         if (r.deleted) { if (l) { await hooks.applyDelete(doc.id); down++; } } else { await hooks.applyComic(r); down++; }
       }
       if (first) {
-        first = false;
-        // Sube lo que este dispositivo tenga más nuevo que la nube
+        // Sube lo que falte: lo apuntado como pendiente y, si se compara todo, lo que la nube no tenga o tenga más viejo
         const writes = [];
         const remote = new Map(snap.docs.map((d) => [d.id, d.data()]));
+        const pending = hooks.getPending();
         for (const l of local.comics) {
-          if ((l.updatedAt || 0) > since - MARGIN || !since) {
-            const r = remote.get(l.id);
-            if (!r || (l.updatedAt || 0) > (r.updatedAt || 0)) writes.push([fb.doc(comicsCol(), l.id), clean(l)]);
-          }
+          if (!full && !pending[l.id]) continue;
+          const r = remote.get(l.id);
+          if (!r || (l.updatedAt || 0) > (r.updatedAt || 0)) writes.push([l.id, l, l.updatedAt || 0]);
         }
         for (const [id, t] of Object.entries(local.deleted)) {
-          if (t > since - MARGIN || !since) writes.push([fb.doc(comicsCol(), id), { deleted: true, updatedAt: t }]);
+          if (localById.has(id)) continue;
+          const r = remote.get(id);
+          if (r ? !r.deleted && t > (r.updatedAt || 0) : pending[id]) writes.push([id, { deleted: true, updatedAt: t }, t]);
         }
-        for (let i = 0; i < writes.length; i += 400) {
+        for (let i = 0; i < writes.length; i += BATCH_DOCS) {
+          const part = writes.slice(i, i + BATCH_DOCS);
           const batch = fb.writeBatch(fs);
-          for (const [ref, val] of writes.slice(i, i + 400)) batch.set(ref, val);
+          for (const [id, val] of part) batch.set(fb.doc(comicsCol(), id), stamped(val));
           await batch.commit();
+          await hooks.clearPending(part.map(([id, , t]) => [id, t]));
         }
         await syncSeries();
+        first = false;
+        // Lo pendiente que la nube ya tenía igual o más nuevo deja de estarlo
+        await hooks.clearPending(Object.keys(pending).filter((id) => remote.has(id)).map((id) => [id, remote.get(id).updatedAt || 0]));
         hooks.onSynced?.({ down, up: writes.length });
         hooks.onStatus?.('Todo guardado en tu cuenta.');
-      } else if (down) {
-        hooks.onStatus?.('Cambios recibidos de otro dispositivo.');
+        // Cuentas de antes de `syncedAt`: se parte de ayer, con margen de sobra para relojes mal puestos
+        if (!newest) newest = Date.now() - DAY;
+        await hooks.setLastSync(uid, { at: newest, full: full ? Date.now() : last.full });
+        return;
       }
-      await hooks.setLastSync(uid, Math.max(newest, Date.now() - MARGIN));
+      if (down) hooks.onStatus?.('Cambios recibidos de otro dispositivo.');
+      const cur = await hooks.getLastSync(uid);
+      if (newest > (cur.at || 0)) await hooks.setLastSync(uid, { ...cur, at: newest });
     } catch (e) {
       console.warn('Error al sincronizar', e);
       hooks.onStatus?.(e?.code === 'permission-denied'
         ? 'El servidor ha rechazado los datos: revisa las reglas de Firestore.'
         : 'No se ha podido sincronizar. Se reintentará al volver a abrir la app.');
     }
-  }, () => hooks.onStatus?.('Sin conexión con tu cuenta. Los cambios se guardan en el móvil y se subirán después.')));
+  }
+
+  // Un solo listener: su primera respuesta son los cambios desde la última vez, y las siguientes, lo que se
+  // cambie en otros dispositivos con la app abierta. Se atienden de una en una para que no se pisen.
+  let live = true;
+  const un = fb.onSnapshot(q, { includeMetadataChanges: true }, (snap) => { queue = queue.then(() => live && handle(snap)); },
+    () => hooks.onStatus?.('Sin conexión con tu cuenta. Los cambios se guardan en el móvil y se subirán después.'));
+  unsubs.push(() => { live = false; un(); });
+}
+
+// «Sincronizar ahora»: vuelve a comparar la colección entera
+export async function resync() {
+  if (!user) return;
+  stopListening();
+  await startSync(true);
 }
 
 // Las series son pocas: se comparan enteras
@@ -203,13 +241,13 @@ function stopListening() {
   unsubs = [];
 }
 
-function write(ref, val) {
+function write(ref, val, sent) {
   if (!user) return;
-  fb.setDoc(ref, val).catch((e) => {
+  fb.setDoc(ref, val).then(() => sent?.()).catch((e) => {
     console.warn('No se ha podido guardar en la nube', e);
     hooks.onStatus?.('Hay cambios sin subir a tu cuenta. Se subirán al volver a abrir la app.');
   });
 }
-export function pushComic(c) { if (user) write(fb.doc(comicsCol(), c.id), clean(c)); }
-export function pushDelete(id, at) { if (user) write(fb.doc(comicsCol(), id), { deleted: true, updatedAt: at }); }
+export function pushComic(c) { if (user) write(fb.doc(comicsCol(), c.id), stamped(c), () => hooks.clearPending([[c.id, c.updatedAt || 0]])); }
+export function pushDelete(id, at) { if (user) write(fb.doc(comicsCol(), id), stamped({ deleted: true, updatedAt: at }), () => hooks.clearPending([[id, at]])); }
 export function pushSeries(meta) { if (user) write(fb.doc(seriesCol(), seriesId(meta.key)), clean(meta)); }

@@ -3,7 +3,7 @@
 import { $, $$, setupDialogs, toast, plural, seriesKey } from './util.js';
 import { state, loadStore, onChange, startCloud, saveComic } from './store.js';
 import { setGoogleKey } from './lookup.js';
-import { loadCatalog, catalogByIsbn } from './catalog.js';
+import { loadCatalog, refreshCatalog, catalogByIsbn } from './catalog.js';
 import { refreshDetail, setComicHooks } from './comic.js';
 import { openScanner, openAdd, handleCode } from './scan.js';
 import { renderLibraryView, setupLibrary, setLibMode, libMode } from './views/library.js';
@@ -89,6 +89,9 @@ async function init() {
   document.addEventListener('click', (e) => { if (e.target.closest('[data-action="scan"]')) openScanner(); });
 
   loadCatalog().then(fillFromCatalog).then(render);
+  const refresh = () => { if (!document.hidden) refreshCatalog().then((did) => did && fillFromCatalog().then(render)); };
+  document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('online', refresh);
   startCloud({
     onUser: () => { renderAccount(); render(); },
     onProfile: () => { renderAccount(); render(); },

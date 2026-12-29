@@ -3,7 +3,7 @@
 import { $, esc, euro, euroShort, plural, MONTHS, MONTHS_LONG, toast, openDialog, closeTopLayer, confirmSheet } from '../util.js';
 import { state, owned, wanted, setSetting, setProfile, wipeLocal, backupFile, parseBackup, importBackup } from '../store.js';
 import { seriesList } from '../series.js';
-import { syncAvailable, signIn, signUp, signInGoogle, resetPassword, signOutUser, authMessage, USERNAME_RE, claimUsername, usernameFree, savePhoto } from '../sync.js';
+import { syncAvailable, signIn, signUp, signInGoogle, resetPassword, signOutUser, authMessage, USERNAME_RE, claimUsername, usernameFree, savePhoto, resync } from '../sync.js';
 import { setGoogleKey, testGoogle } from '../lookup.js';
 import { db } from '../db.js';
 
@@ -248,6 +248,7 @@ function setupAccount() {
       msg(authMessage(err));
     }
   });
+  $('#acc-sync').addEventListener('click', () => resync());
   // Nombre de usuario: único; se comprueba al escribir y se reserva al guardar
   const nameMsg = (t, cls = '') => { const m = $('#acc-name-msg'); m.textContent = t; m.className = `small ${cls || 'muted'}`; };
   const HINT = 'De 3 a 20 caracteres: letras minúsculas, números, punto y guion bajo. Es único: nadie más puede tener el mismo.';

@@ -61,6 +61,8 @@ def main():
     paths = [m.group(1) for m in re.finditer(r'<loc>https://www\.normaeditorial\.com/ficha/([^<]+)</loc>', xml)]
     new = [p for p in paths if p.split('/')[0] in CATS and p not in raw]
     today = date.today()
+    if not paths:
+        print('::warning::Norma: el mapa del sitio ha venido vacío', file=sys.stderr)
     soon = [p for p, r in raw.items() if re.match(r'^\d{4}-\d{2}-\d{2}', r.get('d') or '')
             and today - timedelta(days=21) <= date.fromisoformat(r['d'][:10]) <= today + timedelta(days=150)]
     print(f'mapa del sitio: {len(paths)}, nuevas: {len(new)}, a refrescar: {len(soon)}', file=sys.stderr)
@@ -76,6 +78,9 @@ def main():
                 print('La web no está sirviendo fichas; se sigue en la próxima pasada.', file=sys.stderr)
                 break
             continue
+        # A los tomos antiguos sin fecha la web les pone la de hoy: no es su salida
+        if r['d'][:10] == today.isoformat() and (raw.get(p) or {}).get('d', '')[:10] != r['d'][:10]:
+            r['d'] = ''
         if p in raw:
             raw[p].update({k: v for k, v in r.items() if v})
             updated += 1

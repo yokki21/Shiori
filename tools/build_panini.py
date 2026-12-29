@@ -456,6 +456,8 @@ for p in issn_extras:   # grapas con código y sin número en el título (especi
 # Otras editoriales (sus ISBN repetidos con Panini se quedan en Panini)
 import build_planeta
 used = {i['isbn'] for s in out_series for i in s['issues'].values() if 'isbn' in i} | {e['isbn'] for e in out_extras if 'isbn' in e}
+import build_panini_tl
+print(build_panini_tl.add(out_series, out_extras, used, key, nice), 'tomos de Panini completados con el listado de librerías', file=sys.stderr)
 names = {key(s['name']) for s in out_series}
 import build_norma
 import build_ivrea

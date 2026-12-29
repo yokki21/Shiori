@@ -165,16 +165,16 @@ async def main():
         print('Series')
         await pg.click('.tab[data-view=library]'); await pg.click('#lib-mode [data-mode=series]'); await pg.wait_for_timeout(300)
         card = await pg.inner_text('.series-card:has-text("Martian")')
-        # publicados 1–11 (el 12 es preventa); tiene 1, 2, 3, 5 → faltan 4, 6–11 = 7, a 3,30 € = 23,10 €
-        check('te faltan 7' in card and '23,10' in card, f'faltan y precio para completarla: {card!r}')
+        # tiene 1, 2, 3, 5 de los 12 (el 12 salió el 5/11/2026) → faltan 4, 6–11 a 3,30 € y el 12 a 4,60 € = 27,70 €
+        check('te faltan 8' in card and '27,70' in card, f'faltan y precio para completarla: {card!r}')
         await pg.click('.series-card:has-text("Martian")'); await pg.wait_for_selector('#sheet-series[open]')
-        check(await pg.locator('.vol.miss').count() == 7 and await pg.locator('.vol.own').count() == 4, 'la hoja de la serie marca tenidos y faltantes')
+        check(await pg.locator('.vol.miss').count() == 8 and await pg.locator('.vol.own').count() == 4, 'la hoja de la serie marca tenidos y faltantes')
         await pg.click('.vol.miss >> nth=0'); await pg.wait_for_selector('#sheet-detail[open]')
         check(await pg.is_visible('#detail-want') and await pg.is_visible('#detail-have'), 'un número que falta abre su ficha con «Lo quiero» y «Ya lo tengo»')
         await pg.click('#detail-have'); await pg.wait_for_timeout(400)
         check(await pg.is_visible('#detail-read'), 'tras añadirlo, la ficha pasa a ser la del cómic tuyo')
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
-        check(await pg.locator('.vol.miss').count() == 6, 'añadir un número que falta desde la serie')
+        check(await pg.locator('.vol.miss').count() == 7, 'añadir un número que falta desde la serie')
         # El sello de la portada marca el tomo como leído sin abrir la ficha, y vuelve a desmarcarlo
         r0 = await pg.evaluate("shiori.state.comics.filter(c => c.reading === 'leido').length")
         await pg.click('.vol-read:not(.on) >> nth=0'); await pg.wait_for_timeout(300)
@@ -185,9 +185,9 @@ async def main():
         # En los que faltan: ✓ lo añade y 済 lo añade ya leído (luego se quitan para no cambiar lo que sigue)
         ids0 = await pg.evaluate("shiori.state.comics.map(c => c.id)")
         await pg.click('.vol-have >> nth=0'); await pg.wait_for_timeout(400)
-        check(await pg.locator('.vol.miss').count() == 5 and not await pg.is_visible('#sheet-detail[open]'), 'añadir un número que falta con ✓')
+        check(await pg.locator('.vol.miss').count() == 6 and not await pg.is_visible('#sheet-detail[open]'), 'añadir un número que falta con ✓')
         await pg.click('.vol-read[data-readnew] >> nth=0'); await pg.wait_for_timeout(400)
-        check(await pg.locator('.vol.miss').count() == 4 and await pg.evaluate("shiori.state.comics.filter(c => c.reading === 'leido').length") == r0 + 1, 'añadir uno que falta ya leído con 済')
+        check(await pg.locator('.vol.miss').count() == 5 and await pg.evaluate("shiori.state.comics.filter(c => c.reading === 'leido').length") == r0 + 1, 'añadir uno que falta ya leído con 済')
         await pg.evaluate("(async (old) => { const m = await import('./js/store.js'); for (const c of [...m.state.comics]) if (!old.includes(c.id)) await m.removeComic(c.id); })(%s)" % json.dumps(ids0)); await pg.wait_for_timeout(300)
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
 
@@ -295,7 +295,12 @@ async def main():
         await pg.evaluate("shiori.handleCode('9788467985078')"); await pg.wait_for_timeout(400)
         cm = await pg.evaluate("JSON.stringify(shiori.state.comics.filter(c => c.isbn === '9788467985078').map(c => [c.series, c.number, c.publisher, (c.cover || '').slice(0, 40)]))")
         check('"Chainsaw Man",23,"Norma Editorial","https://www.normaeditorial.com/upload' in cm, f'tomo de Norma por ISBN, con serie, número y portada: {cm}')
-        await pg.click('.tab[data-view=new]'); await pg.select_option('#new-pub', 'Norma Editorial'); await pg.wait_for_timeout(300)
+        await pg.click('.tab[data-view=new]'); await pg.wait_for_timeout(200)
+        # Norma anuncia mes a mes: a final de mes puede no tener nada pendiente
+        if await pg.locator('#new-pub option[value="Norma Editorial"]').count():
+            await pg.select_option('#new-pub', 'Norma Editorial'); await pg.wait_for_timeout(300)
+        else:
+            await pg.select_option('#new-pub', 'Ivrea'); await pg.evaluate("document.querySelector('#new-list').innerHTML = ''")
         rows = await pg.evaluate("[...document.querySelectorAll('#new-list .rel .row-main span')].map(e => e.textContent)")
         check(all('Norma Editorial' in r for r in rows), f'filtro Norma en novedades: {len(rows)}')
         await pg.select_option('#new-pub', '')
@@ -384,6 +389,30 @@ async def main():
               f'al entrar con otra cuenta no se mezclan colecciones: {titles}')
         a_cloud = await pg.evaluate("Object.entries(JSON.parse(localStorage.getItem('fakecloud'))).filter(([k, v]) => k.startsWith('users/u_atestes/') && !v.deleted).length")
         check(a_cloud == 2, 'la cuenta A sigue con sus 2 cómics')
+        # Cambio hecho sin conexión, app cerrada, y abierta días después: se tiene que subir
+        KV = "(async (k) => { const { db } = await import('./js/db.js'); return db.getKv(k); })"
+        check(await pg.evaluate(KV + "('pending')") == {}, 'con conexión no queda nada pendiente de subir')
+        await pg.evaluate("localStorage.setItem('fakeoffline', '1')"); await pg.reload(); await pg.wait_for_timeout(900)
+        await pg.evaluate("(async () => { const m = await import('./js/store.js'); await m.setRead(m.state.comics.find(c => c.title.endsWith(' 1')), true); })()"); await pg.wait_for_timeout(200)
+        check(len(await pg.evaluate(KV + "('pending')")) == 1, 'el cambio sin conexión queda apuntado')
+        await pg.evaluate("""(async () => { const { db } = await import('./js/db.js'); const s = await db.getKv('sync2');
+          const c = (await db.all('comics')).find(c => c.reading === 'leido'); c.updatedAt -= 10 * 864e5; await db.put('comics', c); await db.setKv('pending', { [c.id]: c.updatedAt });
+          const cl = JSON.parse(localStorage.getItem('fakecloud')); const k = Object.keys(cl).find(k => k.endsWith('/' + c.id)); cl[k].updatedAt = c.updatedAt - 5; localStorage.setItem('fakecloud', JSON.stringify(cl));
+          localStorage.removeItem('fakeoffline'); })()""")
+        await pg.reload(); await pg.wait_for_timeout(1200)
+        up = await pg.evaluate("Object.values(JSON.parse(localStorage.getItem('fakecloud'))).filter(v => v.reading === 'leido').length")
+        check(up == 1 and await pg.evaluate(KV + "('pending')") == {}, f'al volver la conexión se sube, aunque el cambio sea de hace días ({up})')
+        # Otro dispositivo sube ahora un cambio que hizo hace días sin conexión: tiene que llegar aquí
+        await pg.evaluate("""(() => { const cl = JSON.parse(localStorage.getItem('fakecloud')); const k = Object.keys(cl).find(k => k.startsWith('users/u_atestes/comics/'));
+          const old = Date.now() - 5 * 864e5; cl['users/u_atestes/comics/otro'] = { ...cl[k], id: 'otro', title: 'Del otro móvil', isbn: '', updatedAt: old, syncedAt: Date.now() }; localStorage.setItem('fakecloud', JSON.stringify(cl)); })()""")
+        await pg.reload(); await pg.wait_for_timeout(1200)
+        got = await pg.evaluate("shiori.state.comics.filter(c => c.title === 'Del otro móvil').map(c => 'syncedAt' in c)")
+        check(got == [False], f'llega un cambio antiguo de otro dispositivo subido hoy ({got})')
+        # Botón «Sincronizar ahora»: compara todo, también lo que no lleve hora del servidor
+        await pg.evaluate("""(() => { const cl = JSON.parse(localStorage.getItem('fakecloud')); const v = { ...cl['users/u_atestes/comics/otro'], id: 'viejo', title: 'De una versión vieja' }; delete v.syncedAt;
+          cl['users/u_atestes/comics/viejo'] = v; localStorage.setItem('fakecloud', JSON.stringify(cl)); })()""")
+        await pg.click('#btn-profile'); await pg.click('#open-account'); await pg.wait_for_selector('#sheet-account[open]'); await pg.click('#acc-sync'); await pg.wait_for_timeout(900)
+        check(await pg.evaluate("shiori.state.comics.some(c => c.title === 'De una versión vieja')") and 'Todo guardado' in await pg.inner_text('#sync-status'), '«Sincronizar ahora» trae lo que faltaba')
         check(not pg.errors, f'sin errores ({pg.errors})')
         await br.close()
     httpd.shutdown()

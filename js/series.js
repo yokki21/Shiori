@@ -1,13 +1,13 @@
 // Agrupa la colección por series y calcula lo que falta y lo que costaría completarla.
 
 import { owned, state, getVersion } from './store.js';
-import { catalogSeriesFor, catalogIssue, catalogLoaded } from './catalog.js';
+import { catalogSeriesFor, catalogIssue, catalogVersion } from './catalog.js';
 import { seriesKey, today } from './util.js';
 
 let cache = { v: -1, cat: false, list: [] };
 
 export function seriesList() {
-  if (cache.v === getVersion() && cache.cat === catalogLoaded()) return cache.list;
+  if (cache.v === getVersion() && cache.cat === catalogVersion()) return cache.list;
   const map = new Map();
   const all = owned();
   const priced = all.filter((c) => c.price != null);
@@ -31,7 +31,7 @@ export function seriesList() {
     list.push(g);
   }
   list.sort((a, b) => b.updated - a.updated);
-  cache = { v: getVersion(), cat: catalogLoaded(), list };
+  cache = { v: getVersion(), cat: catalogVersion(), list };
   return list;
 }
 
